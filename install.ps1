@@ -35,7 +35,20 @@ while ($true) {
         Start-Sleep -Milliseconds 600
         & adb connect $target 2>&1 | Out-Null
     }
-    if ($Launch) {
+    Start-Sleep -Seconds 3
+}
+$ErrorActionPreference = "Stop"
+
+$abis = (adb -s $target shell getprop ro.product.cpu.abilist).Trim()
+$want = (Select-String -Path gradle.properties -Pattern '^pstv\.abi=(.+)$').Matches.Groups[1].Value
+Write-Host "Device ABIs: $abis   |   APK built for: $want"
+if (($abis -split ',') -notcontains ($want -split ',')[0]) {
+    Write-Host "WARNING: the APK ABI filter does not match this device. Edit pstv.abi in gradle.properties and rebuild." -ForegroundColor Yellow
+}
+
+adb -s $target install -r -d "app\build\outputs\apk\debug\app-debug.apk"
+if ($LASTEXITCODE -ne 0) { throw "Install failed" }
+if ($Launch) {
     Start-Sleep -Seconds 3
     adb -s $target shell monkey -p com.pstv.tv -c android.intent.category.LEANBACK_LAUNCHER 1 | Out-Null
     Write-Host "Installed and launched PSTV." -ForegroundColor Green
