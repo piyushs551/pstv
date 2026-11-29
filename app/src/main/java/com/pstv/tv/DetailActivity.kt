@@ -40,6 +40,7 @@ class DetailActivity : BaseActivity() {
 
         if (item.isXtreamSeries) {
             findViewById<View>(R.id.series_area).visibility = View.VISIBLE
+            if (Db.lastEpisode(item.url) != null) play.text = "Continue"
             play.setOnClickListener { playResume() }
             loadEpisodes()
         } else {

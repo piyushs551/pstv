@@ -59,10 +59,10 @@ object Card {
     fun w(c: Context, item: Item) = Tokens.pxi(c, if (item.isWide) R.dimen.wide_w else R.dimen.poster_w)
     fun h(c: Context, item: Item) = Tokens.pxi(c, if (item.isWide) R.dimen.wide_h else R.dimen.poster_h)
 
-    /** Time remaining as hours and minutes, e.g. "1h 12m left" (always both). */
+    /** Time remaining, e.g. "1h 12m left"; under an hour just "42m left". */
     fun left(item: Item): String {
         val mins = ((item.durMs - item.posMs) / 60_000L).coerceAtLeast(0)
-        return "${mins / 60}h ${mins % 60}m left"
+        return if (mins >= 60) "${mins / 60}h ${mins % 60}m left" else "${mins}m left"
     }
 
     fun sub(item: Item): String = when {
