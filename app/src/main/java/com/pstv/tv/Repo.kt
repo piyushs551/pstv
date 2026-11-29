@@ -19,6 +19,10 @@ object Repo {
 
     fun ping() = notifyChanged()
 
+    /** Continue watching / history changed in the background (e.g. progress saved when leaving the player). */
+    val recentsListeners = CopyOnWriteArrayList<() -> Unit>()
+    fun recentsChanged() = main.post { recentsListeners.forEach { it() } }
+
     private fun notifyChanged() = main.post { listeners.forEach { it() } }
     private fun updateStatus(s: String) { status = s; notifyChanged() }
 

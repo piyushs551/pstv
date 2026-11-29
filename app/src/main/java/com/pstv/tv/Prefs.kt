@@ -76,6 +76,8 @@ object Prefs {
     /** Search also looks at program titles in the guide (channels airing it now or later today). */
     var guideSearch: Boolean get() = i("guidesearch", 1) == 1; set(v) = put("guidesearch", if (v) 1 else 0)
     var smartSearch: Boolean get() = i("smartsearch", 1) == 1; set(v) = put("smartsearch", if (v) 1 else 0)
+    /** Seconds of watching before a movie/episode appears in Continue watching. */
+    var resumeMinSecs: Int get() = i("resumemin", 10); set(v) = put("resumemin", v)
     /** Seconds before the player controls hide again (0 = never). */
     var hideSecs: Int get() = i("hidesecs", 5); set(v) = put("hidesecs", v)
     /** How quickly seeking speeds up while Left/Right is held: 0 off, 1 normal, 2 fast. */

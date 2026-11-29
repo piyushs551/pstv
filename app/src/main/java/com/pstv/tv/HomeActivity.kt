@@ -66,6 +66,7 @@ class HomeActivity : BaseActivity(), CardHost {
     private var appliedKey = ""
     private lateinit var drawer: RecyclerView
 
+    private val recentsListener: () -> Unit = { refreshPersonalRows() }
     private val repoListener: () -> Unit = {
         status.text = listOf(Repo.status, Epg.status).firstOrNull { it.isNotEmpty() } ?: ""
         if (Db.version != shownVersion) { shownVersion = Db.version; showTab(tab, focus = false) }
@@ -112,6 +113,7 @@ class HomeActivity : BaseActivity(), CardHost {
                 if (inRows) zone = 1 else if (inTabs(n) || n.id == R.id.hero_play || n.id == R.id.hero_more) zone = 0
             }
         }
+        Repo.recentsListeners.add(recentsListener)
         Repo.listeners.add(repoListener)
         shownVersion = Db.version
         showTab(1, focus = true)
@@ -124,12 +126,12 @@ class HomeActivity : BaseActivity(), CardHost {
         if (appliedScale != Prefs.uiScale || appliedHero != Prefs.heroSize) { recreate(); return }
         if (appliedKey != Prefs.tmdbKey) { appliedKey = Prefs.tmdbKey; showTab(tab, false); return }   // TMDB key added/changed in Settings
         repoListener()
-        if (tab == 1) refreshPersonalRows()
+        refreshPersonalRows()
     }
 
     override fun onStop() { clockHandler.removeCallbacks(clockTick); super.onStop() }
 
-    override fun onDestroy() { Repo.listeners.remove(repoListener); handler.removeCallbacksAndMessages(null); super.onDestroy() }
+    override fun onDestroy() { Repo.listeners.remove(repoListener); Repo.recentsListeners.remove(recentsListener); handler.removeCallbacksAndMessages(null); super.onDestroy() }
 
     private fun openDrawer() {
         if (rows.isEmpty()) return
@@ -309,11 +311,12 @@ class HomeActivity : BaseActivity(), CardHost {
 
     /** After coming back from the player/Settings: update Continue Watching / Favorites / Recent channels, adding rows that were empty before. */
     private fun refreshPersonalRows(then: (() -> Unit)? = null) {
-        if (tab != 1) return
+        if (tab != 1 && tab != 4 && tab != 5) return
+        val keys = when (tab) { 4 -> listOf("recentm"); 5 -> listOf("recents"); else -> listOf("recentm", "recents", "favs", "livehist") }
         scope.launch {
             var rebuild = false
-            for (k in listOf("recentm", "recents", "favs", "livehist")) {
-                if (!Prefs.homeRows.split(',').contains(k)) continue          // hidden in Settings
+            for (k in keys) {
+                if (tab == 1 && !Prefs.homeRows.split(',').contains(k)) continue          // hidden in Settings
                 val row = rows.find { it.key == k }
                 val fresh = withContext(Dispatchers.IO) { homeRow(k)?.load(0, 60).orEmpty() }
                 if (row == null) { if (fresh.isNotEmpty()) rebuild = true; continue }
@@ -322,7 +325,7 @@ class HomeActivity : BaseActivity(), CardHost {
                 row.lastPos = row.lastPos.coerceIn(0, maxOf(0, fresh.size - 1))
                 adapter?.notifyItemChanged(rows.indexOf(row))
             }
-            if (rebuild) buildRows(1, false)
+            if (rebuild) buildRows(tab, false)
             then?.let { rowsRv.post(it) }
         }
     }

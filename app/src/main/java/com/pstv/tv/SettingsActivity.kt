@@ -191,6 +191,9 @@ class SettingsActivity : BaseActivity() {
 
         section("PLAYER · BOTH")
         row("Autoplay next episode", { if (Prefs.autoNext) "On: the next episode starts when one ends" else "Off" }) { Prefs.autoNext = !Prefs.autoNext }
+        row("Add to Continue watching after", { "${Prefs.resumeMinSecs} seconds of watching" }) {
+            choose("Add to Continue watching after", listOf("5 seconds" to 5, "10 seconds" to 10, "30 seconds" to 30, "1 minute" to 60, "2 minutes" to 120), Prefs.resumeMinSecs) { Prefs.resumeMinSecs = it }
+        }
         row("Hide controls after", { if (Prefs.hideSecs == 0) "Never" else "${Prefs.hideSecs} seconds" }) {
             choose("Hide the player controls after", listOf("3 seconds" to 3, "5 seconds" to 5, "8 seconds" to 8, "Never" to 0), Prefs.hideSecs) { Prefs.hideSecs = it }
         }

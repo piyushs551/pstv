@@ -139,10 +139,12 @@ class PlayerActivity : BaseActivity() {
 
     override fun onStart() { super.onStart(); startEngine(resumeMs); ui.post(ticker) }
 
+    // onPause runs before the screen behind us (Home) restarts, so the save is already queued when Home refreshes.
+    override fun onPause() { saveProgress(); super.onPause() }
+
     override fun onStop() {
         ui.removeCallbacksAndMessages(null)
         seeker.cancel()
-        saveProgress()
         releaseEngine()
         super.onStop()
     }
@@ -263,8 +265,13 @@ class PlayerActivity : BaseActivity() {
     private fun saveProgress() {
         val e = engine ?: return
         if (isLive) return
-        val dur = e.duration
-        if (dur > 0 && e.position > 5000) { Db.saveProgress(key, e.position, dur, parentUrl, epLabel); if (e.position > dur * 0.95) queueNext() }
+        val dur = e.duration; val pos = e.position
+        if (dur > 0 && pos > Prefs.resumeMinSecs * 1000L) {
+            val k = key; val par = parentUrl; val lab = epLabel
+            // Written in the background (a playlist/guide import can hold the database for a while) and Home is told when it is done.
+            Repo.scope.launch { Db.saveProgress(k, pos, dur, par, lab); Repo.recentsChanged() }
+            if (pos > dur * 0.95) queueNext()
+        }
     }
 
     private var tick = 0
