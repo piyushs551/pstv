@@ -1,10 +1,11 @@
 # Installs the debug APK on your Fire TV over the network.
-# Usage:  .\install.ps1 -Ip 192.168.1.50 [-Build]
+# Usage:  .\install.ps1 -Ip 192.168.1.50 [-Build] [-Launch]
 # On the Fire TV: Settings > My Fire TV > Developer Options > ADB debugging ON. The first time, accept the prompt on screen.
 param(
     [Parameter(Mandatory = $true)][string]$Ip,
     [int]$Port = 5555,
-    [switch]$Build
+    [switch]$Build,
+    [switch]$Launch    # also start the app after installing (off by default)
 )
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
@@ -34,19 +35,10 @@ while ($true) {
         Start-Sleep -Milliseconds 600
         & adb connect $target 2>&1 | Out-Null
     }
+    if ($Launch) {
     Start-Sleep -Seconds 3
+    adb -s $target shell monkey -p com.pstv.tv -c android.intent.category.LEANBACK_LAUNCHER 1 | Out-Null
+    Write-Host "Installed and launched PSTV." -ForegroundColor Green
+} else {
+    Write-Host "Installed PSTV (not launched). Open it from the Fire TV home screen." -ForegroundColor Green
 }
-$ErrorActionPreference = "Stop"
-
-$abis = (adb -s $target shell getprop ro.product.cpu.abilist).Trim()
-$want = (Select-String -Path gradle.properties -Pattern '^pstv\.abi=(.+)$').Matches.Groups[1].Value
-Write-Host "Device ABIs: $abis   |   APK built for: $want"
-if (($abis -split ',') -notcontains ($want -split ',')[0]) {
-    Write-Host "WARNING: the APK ABI filter does not match this device. Edit pstv.abi in gradle.properties and rebuild." -ForegroundColor Yellow
-}
-
-adb -s $target install -r -d "app\build\outputs\apk\debug\app-debug.apk"
-if ($LASTEXITCODE -ne 0) { throw "Install failed" }
-Start-Sleep -Seconds 3   # let the Fire TV home screen finish re-reading the app tile before the app is launched
-adb -s $target shell monkey -p com.pstv.tv -c android.intent.category.LEANBACK_LAUNCHER 1 | Out-Null
-Write-Host "Installed and launched PSTV." -ForegroundColor Green
