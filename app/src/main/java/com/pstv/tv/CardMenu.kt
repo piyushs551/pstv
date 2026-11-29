@@ -9,10 +9,18 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.TextView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Small options menu that floats next to a card (press and hold OK): Play, remove from list, Favorites, Info. */
 object CardMenu {
     class Entry(val label: String, val run: () -> Unit)
+
+    /** Database writes wait while a playlist/guide import holds the database, so never do them on the UI thread. */
+    fun io(act: BaseActivity, op: () -> Unit, then: () -> Unit = {}) {
+        act.scope.launch { withContext(Dispatchers.IO) { op() }; then() }
+    }
 
     /** Standard entries for a title, with [extra] (e.g. "Remove from Continue watching") right after Play. */
     fun forItem(act: BaseActivity, item: Item, extra: List<Entry> = emptyList(), after: () -> Unit = {}): List<Entry> {
@@ -20,7 +28,10 @@ object CardMenu {
         out += Entry(if (item.kind == Kind.SERIES) "Open" else "Play") { Nav.open(act, item) }
         out += extra
         out += Entry(if (Db.isFav(item.url)) "Remove from Favorites" else "Add to Favorites") {
-            act.toast(if (Db.toggleFav(item.url)) "Added to Favorites" else "Removed from Favorites"); after()
+            act.scope.launch {
+                val added = withContext(Dispatchers.IO) { Db.toggleFav(item.url) }
+                act.toast(if (added) "Added to Favorites" else "Removed from Favorites"); after()
+            }
         }
         if (item.kind != Kind.LIVE) out += Entry("Info") { Nav.info(act, item, after) }
         return out

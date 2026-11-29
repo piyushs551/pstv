@@ -398,15 +398,26 @@ class HomeActivity : BaseActivity(), CardHost {
         val cw = when (row.key) { "recentm" -> Kind.MOVIE; "recents" -> Kind.SERIES; else -> null }
         when (row.key) {
             "recentm", "recents", "recent" -> {
-                extra += CardMenu.Entry("Remove from Continue watching") { Db.removeRecent(item.url); toast("Removed") }
-                extra += CardMenu.Entry("Clear this list") { Db.clearRecents(cw); toast("List cleared") }
+                extra += CardMenu.Entry("Remove from Continue watching") { dropCard(row, item) { Db.removeRecent(item.url) } }
+                extra += CardMenu.Entry("Clear this list") { dropCard(row, null) { Db.clearRecents(cw) } }
             }
             "livehist" -> {
-                extra += CardMenu.Entry("Remove from recent channels") { Db.removeLiveHist(item.url); toast("Removed") }
-                extra += CardMenu.Entry("Clear this list") { Db.clearLiveHist(); toast("List cleared") }
+                extra += CardMenu.Entry("Remove from recent channels") { dropCard(row, item) { Db.removeLiveHist(item.url) } }
+                extra += CardMenu.Entry("Clear this list") { dropCard(row, null) { Db.clearLiveHist() } }
             }
         }
         CardMenu.show(this, anchor, CardMenu.forItem(this, item, extra) { refreshPersonalRows { focusRow(curRow) } })
+    }
+
+    /** Takes the card (or, with item == null, the whole row) off the screen at once; the database write runs in the background. */
+    private fun dropCard(row: RowDesc, item: Item?, op: () -> Unit) {
+        val ri = rows.indexOf(row)
+        if (item == null) row.items.clear() else row.items.removeAll { it.id == item.id }
+        if (ri >= 0) {
+            if (row.items.isEmpty()) onRowEmpty(row) else { row.lastPos = row.lastPos.coerceIn(0, row.items.size - 1); adapter?.notifyItemChanged(ri) }
+        }
+        rowsRv.post { focusRow(curRow.coerceIn(0, maxOf(0, rows.size - 1))) }
+        CardMenu.io(this, op)
     }
 
     fun openCurrent(details: Boolean) {

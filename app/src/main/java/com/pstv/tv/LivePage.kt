@@ -112,8 +112,8 @@ class LivePage(private val act: HomeActivity, root: View) : CardHost {
     override fun onCardMenu(row: RowDesc, item: Item, anchor: View) {
         val extra = ArrayList<CardMenu.Entry>()
         if (row.key == "live:Recently watched channels") {
-            extra += CardMenu.Entry("Remove from recent channels") { Db.removeLiveHist(item.url); act.toast("Removed") }
-            extra += CardMenu.Entry("Clear this list") { Db.clearLiveHist(); act.toast("List cleared") }
+            extra += CardMenu.Entry("Remove from recent channels") { CardMenu.io(act, { Db.removeLiveHist(item.url) }) { show(focus = false); focusGrid() } }
+            extra += CardMenu.Entry("Clear this list") { CardMenu.io(act, { Db.clearLiveHist() }) { show(focus = false); focusGrid() } }
         }
         CardMenu.show(act, anchor, CardMenu.forItem(act, item, extra) { show(focus = false); focusGrid() })
     }
