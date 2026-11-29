@@ -36,7 +36,7 @@ class DetailActivity : BaseActivity() {
         val fav = findViewById<TextView>(R.id.d_fav)
         fun favText() { fav.text = if (Db.isFav(item.url)) "Remove from Favorites" else "Add to Favorites" }
         favText()
-        fav.setOnClickListener { Db.toggleFav(item.url); favText() }
+        fav.setOnClickListener { val u = item.url; Repo.write { Db.toggleFav(u); runOnUiThread { favText() } } }
 
         if (item.isXtreamSeries) {
             findViewById<View>(R.id.series_area).visibility = View.VISIBLE

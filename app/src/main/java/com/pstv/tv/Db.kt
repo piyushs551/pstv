@@ -68,40 +68,54 @@ object Db {
 
     fun count(): Int = rd.rawQuery("SELECT COUNT(*) FROM items", null).use { it.moveToFirst(); it.getInt(0) }
 
-    /** Replace the whole catalogue in one transaction; readers keep seeing the old data until commit. */
+    /**
+     * Replace the whole catalogue. The slow part (download + parse) fills a staging table in many short transactions, so
+     * the database is never held for minutes (other writes, like Continue watching, wait only a moment); then one short
+     * transaction swaps it in. If the feed fails, the old catalogue is untouched.
+     */
     fun replaceAll(feed: ((Item) -> Unit) -> Unit) {
         val db = wr
-        db.beginTransaction()
+        db.execSQL("DROP TABLE IF EXISTS items_stage")
+        db.execSQL("CREATE TABLE items_stage(kind INTEGER, grp TEXT, name TEXT, norm TEXT, logo TEXT, url TEXT, year INTEGER, tvg TEXT, sort INTEGER)")
         try {
-            db.execSQL("DELETE FROM items")
-            val st = db.compileStatement("INSERT OR IGNORE INTO items(kind,grp,name,norm,logo,url,year,tvg,sort) VALUES(?,?,?,?,?,?,?,?,?)")
+            val st = db.compileStatement("INSERT INTO items_stage(kind,grp,name,norm,logo,url,year,tvg,sort) VALUES(?,?,?,?,?,?,?,?,?)")
             var n = 0L
-            feed { it ->
-                st.clearBindings()
-                st.bindLong(1, it.kind.ordinal.toLong())
-                st.bindString(2, it.group)
-                st.bindString(3, it.name)
-                st.bindString(4, normTitle(it.name))
-                if (it.logo != null) st.bindString(5, it.logo)
-                st.bindString(6, it.url)
-                (it.year ?: yearOf(it.name))?.let { y -> st.bindLong(7, y.toLong()) }
-                if (it.tvg != null) st.bindString(8, it.tvg)
-                st.bindLong(9, n++)
-                st.executeInsert()
-            }
-            db.execSQL("""UPDATE items SET
-                overview=(SELECT overview FROM meta m WHERE m.norm=items.norm AND m.kind=items.kind),
-                backdrop=(SELECT backdrop FROM meta m WHERE m.norm=items.norm AND m.kind=items.kind),
-                poster=(SELECT poster FROM meta m WHERE m.norm=items.norm AND m.kind=items.kind),
-                rating=(SELECT rating FROM meta m WHERE m.norm=items.norm AND m.kind=items.kind),
-                genres=(SELECT genres FROM meta m WHERE m.norm=items.norm AND m.kind=items.kind)
-                WHERE kind IN (1,2) AND EXISTS (SELECT 1 FROM meta m WHERE m.norm=items.norm AND m.kind=items.kind)""")
-            // "Recently added": remember when each stream was first seen.
-            db.execSQL("INSERT OR IGNORE INTO seen(url, ts) SELECT url, ? FROM items", arrayOf<Any>(System.currentTimeMillis()))
-            db.execSQL("DELETE FROM seen WHERE url NOT IN (SELECT url FROM items)")
-            db.execSQL("INSERT INTO items_fts(items_fts) VALUES('rebuild')")
-            db.setTransactionSuccessful()
-        } finally { db.endTransaction() }
+            db.beginTransaction()
+            try {
+                feed { it ->
+                    st.clearBindings()
+                    st.bindLong(1, it.kind.ordinal.toLong())
+                    st.bindString(2, it.group)
+                    st.bindString(3, it.name)
+                    st.bindString(4, normTitle(it.name))
+                    if (it.logo != null) st.bindString(5, it.logo)
+                    st.bindString(6, it.url)
+                    (it.year ?: yearOf(it.name))?.let { y -> st.bindLong(7, y.toLong()) }
+                    if (it.tvg != null) st.bindString(8, it.tvg)
+                    st.bindLong(9, n++)
+                    st.executeInsert()
+                    if (n % 2000 == 0L) { db.setTransactionSuccessful(); db.endTransaction(); db.beginTransaction() }   // let other writers in
+                }
+                db.setTransactionSuccessful()
+            } finally { db.endTransaction() }
+            db.beginTransaction()
+            try {
+                db.execSQL("DELETE FROM items")
+                db.execSQL("INSERT OR IGNORE INTO items(kind,grp,name,norm,logo,url,year,tvg,sort) SELECT kind,grp,name,norm,logo,url,year,tvg,sort FROM items_stage ORDER BY sort")
+                db.execSQL("""UPDATE items SET
+                    overview=(SELECT overview FROM meta m WHERE m.norm=items.norm AND m.kind=items.kind),
+                    backdrop=(SELECT backdrop FROM meta m WHERE m.norm=items.norm AND m.kind=items.kind),
+                    poster=(SELECT poster FROM meta m WHERE m.norm=items.norm AND m.kind=items.kind),
+                    rating=(SELECT rating FROM meta m WHERE m.norm=items.norm AND m.kind=items.kind),
+                    genres=(SELECT genres FROM meta m WHERE m.norm=items.norm AND m.kind=items.kind)
+                    WHERE kind IN (1,2) AND EXISTS (SELECT 1 FROM meta m WHERE m.norm=items.norm AND m.kind=items.kind)""")
+                // "Recently added": remember when each stream was first seen.
+                db.execSQL("INSERT OR IGNORE INTO seen(url, ts) SELECT url, ? FROM items", arrayOf<Any>(System.currentTimeMillis()))
+                db.execSQL("DELETE FROM seen WHERE url NOT IN (SELECT url FROM items)")
+                db.execSQL("INSERT INTO items_fts(items_fts) VALUES('rebuild')")
+                db.setTransactionSuccessful()
+            } finally { db.endTransaction() }
+        } finally { db.execSQL("DROP TABLE IF EXISTS items_stage") }
         version++
     }
 
@@ -258,13 +272,26 @@ object Db {
 
     fun replaceEpg(feed: ((String, Long, Long, String) -> Unit) -> Unit) {
         val db = wr
-        db.beginTransaction()
+        db.execSQL("DROP TABLE IF EXISTS epg_stage")
+        db.execSQL("CREATE TABLE epg_stage(ch TEXT, start INTEGER, stop INTEGER, title TEXT)")
         try {
-            db.execSQL("DELETE FROM epg")
-            val st = db.compileStatement("INSERT INTO epg(ch,start,stop,title) VALUES(?,?,?,?)")
-            feed { ch, s, e, t -> st.clearBindings(); st.bindString(1, ch); st.bindLong(2, s); st.bindLong(3, e); st.bindString(4, t); st.executeInsert() }
-            db.setTransactionSuccessful()
-        } finally { db.endTransaction() }
+            val st = db.compileStatement("INSERT INTO epg_stage(ch,start,stop,title) VALUES(?,?,?,?)")
+            var n = 0L
+            db.beginTransaction()
+            try {
+                feed { ch, s, e, t ->
+                    st.clearBindings(); st.bindString(1, ch); st.bindLong(2, s); st.bindLong(3, e); st.bindString(4, t); st.executeInsert()
+                    if (++n % 5000 == 0L) { db.setTransactionSuccessful(); db.endTransaction(); db.beginTransaction() }   // let other writers in
+                }
+                db.setTransactionSuccessful()
+            } finally { db.endTransaction() }
+            db.beginTransaction()
+            try {
+                db.execSQL("DELETE FROM epg")
+                db.execSQL("INSERT INTO epg(ch,start,stop,title) SELECT ch,start,stop,title FROM epg_stage")
+                db.setTransactionSuccessful()
+            } finally { db.endTransaction() }
+        } finally { db.execSQL("DROP TABLE IF EXISTS epg_stage") }
     }
 
     fun epgCount(): Int = rd.rawQuery("SELECT COUNT(*) FROM epg", null).use { it.moveToFirst(); it.getInt(0) }

@@ -39,7 +39,7 @@ class InfoDialog(private val act: BaseActivity, private var item: Item, private 
         val fav = dialog.findViewById<TextView>(R.id.info_fav)
         fun favText() { fav.text = if (Db.isFav(item.url)) "Remove from Favorites" else "Add to Favorites" }
         favText()
-        fav.setOnClickListener { Db.toggleFav(item.url); favText() }
+        fav.setOnClickListener { val u = item.url; Repo.write { Db.toggleFav(u); act.runOnUiThread { favText() } } }
         dialog.show()
         v.requestFocus()
         load()

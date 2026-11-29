@@ -5,6 +5,7 @@ import android.os.Looper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -13,6 +14,10 @@ object Repo {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val main = Handler(Looper.getMainLooper())
     val listeners = CopyOnWriteArrayList<() -> Unit>()
+
+    // All small database writes go through one thread, in order (e.g. "finished" then "next episode" markers).
+    private val writer = kotlinx.coroutines.CoroutineScope(SupervisorJob() + java.util.concurrent.Executors.newSingleThreadExecutor().asCoroutineDispatcher())
+    fun write(op: () -> Unit) { writer.launch { runCatching(op) } }
 
     @Volatile var status: String = ""
     @Volatile var refreshing = false

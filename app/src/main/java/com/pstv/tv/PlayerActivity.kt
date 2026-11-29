@@ -107,7 +107,7 @@ class PlayerActivity : BaseActivity() {
         if (isLive) { barWrap.visibility = View.GONE; pPlay.visibility = View.GONE }
 
         if (isLive) {
-            Db.touchLive(key)
+            Repo.write { Db.touchLive(key) }
             chanList.layoutManager = LinearLayoutManager(this)
             chanList.adapter = ChanAdapter()
             chanList.itemAnimator = null
@@ -163,7 +163,7 @@ class PlayerActivity : BaseActivity() {
         }
         override fun onEnded() {
             if (isLive) return
-            Db.saveProgress(key, 10, 10)                       // finished: drop it from Continue Watching
+            Repo.write { Db.saveProgress(key, 10, 10) }                       // finished: drop it from Continue Watching
             val n = nextEpisode()
             if (n != null && Prefs.autoNext) playNext(n) else { queueNext(); finish() }
         }
@@ -231,7 +231,7 @@ class PlayerActivity : BaseActivity() {
     private fun queueNext() {
         val n = nextEpisode() ?: return
         val p = parentUrl ?: return
-        Db.saveProgress(n.url, 0, 0, p, "Next: S${n.season} E${n.number}")
+        Repo.write { Db.saveProgress(n.url, 0, 0, p, "Next: S${n.season} E${n.number}") }
     }
 
     private fun playNext(n: Xtream.Episode) = playEpisode(n, 0, "Next episode")
@@ -269,7 +269,7 @@ class PlayerActivity : BaseActivity() {
         if (dur > 0 && pos > Prefs.resumeMinSecs * 1000L) {
             val k = key; val par = parentUrl; val lab = epLabel
             // Written in the background (a playlist/guide import can hold the database for a while) and Home is told when it is done.
-            Repo.scope.launch { Db.saveProgress(k, pos, dur, par, lab); Repo.recentsChanged() }
+            Repo.write { Db.saveProgress(k, pos, dur, par, lab); Repo.recentsChanged() }
             if (pos > dur * 0.95) queueNext()
         }
     }
@@ -424,7 +424,7 @@ class PlayerActivity : BaseActivity() {
 
     private fun startChannel(c: Item) {
         key = c.url; title = c.name; group = c.group; baseName = c.name
-        setTitles(); Db.touchLive(c.url)
+        setTitles(); Repo.write { Db.touchLive(c.url) }
         retries = 0; audioWarned = false
         start(c.url, 0)
     }
@@ -541,7 +541,7 @@ class PlayerActivity : BaseActivity() {
 
     private fun rememberAudio(t: Track) {
         if (isLive) return
-        Db.setAudioPref(titleKey, t.lang, t.index)
+        Repo.write { Db.setAudioPref(titleKey, t.lang, t.index) }
         toast("Audio remembered for this ${if (parentUrl != null) "series" else "movie"}")
     }
 
