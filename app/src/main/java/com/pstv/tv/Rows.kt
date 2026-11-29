@@ -59,9 +59,15 @@ object Card {
     fun w(c: Context, item: Item) = Tokens.pxi(c, if (item.isWide) R.dimen.wide_w else R.dimen.poster_w)
     fun h(c: Context, item: Item) = Tokens.pxi(c, if (item.isWide) R.dimen.wide_h else R.dimen.poster_h)
 
+    /** Time remaining as hours and minutes, e.g. "1h 12m left" (always both). */
+    fun left(item: Item): String {
+        val mins = ((item.durMs - item.posMs) / 60_000L).coerceAtLeast(0)
+        return "${mins / 60}h ${mins % 60}m left"
+    }
+
     fun sub(item: Item): String = when {
         item.note != null && item.progress <= 0f -> item.note          // "Next: S1 E2"
-        item.progress > 0f -> listOfNotNull(item.note, "${(item.progress * 100).toInt()}% watched").joinToString("  •  ")
+        item.progress > 0f -> listOfNotNull(item.note, left(item)).joinToString("  •  ")
         item.kind == Kind.LIVE -> item.group
         else -> listOfNotNull(item.year?.toString(), item.genres?.substringBefore(',')).joinToString("  •  ")
     }

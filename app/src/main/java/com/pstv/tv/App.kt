@@ -30,6 +30,8 @@ open class BaseActivity : Activity() {
         super.attachBaseContext(base.createConfigurationContext(cfg))
     }
 
+    override fun onContentChanged() { super.onContentChanged(); unclipPopParents(window.decorView) }
+
     /** Cancelled with the screen; use for UI-bound coroutines. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     override fun onDestroy() { scope.cancel(); super.onDestroy() }

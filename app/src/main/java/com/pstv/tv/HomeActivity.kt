@@ -329,13 +329,14 @@ class HomeActivity : BaseActivity(), CardHost {
     override fun onCardFocused(row: RowDesc, pos: Int, item: Item) {
         row.lastPos = pos
         curRow = rows.indexOf(row).coerceAtLeast(0)
-        hero.show(item)
+        val resume = row.key == "recentm" || row.key == "recents" || row.key == "recent"
+        hero.show(item, resume = resume)
         // Warm the hero image for the next few candidates (size-matched so the cache key hits).
         for (j in pos - 1..pos + 4) if (j != pos && j in row.items.indices) Images.preload(row.items[j].heroArt, hero.w, hero.h)
         Enricher.ensure(item) { fresh ->
             val i = row.items.indexOfFirst { it.id == fresh.id }
             if (i >= 0) row.items[i] = fresh
-            if (hero.current?.id == fresh.id) hero.show(fresh, instant = true)
+            if (hero.current?.id == fresh.id) hero.show(fresh, instant = true, resume = resume)
         }
     }
 
@@ -491,9 +492,10 @@ class Hero(private val act: HomeActivity) {
     }
 
     /** [item] null = keep what is shown (tab switch). */
-    fun show(item: Item?, instant: Boolean = false) {
+    fun show(item: Item?, instant: Boolean = false, resume: Boolean = false) {
         if (item == null) return
         current = item
+        act.findViewById<TextView>(R.id.hero_play).text = if (resume) "Continue" else "Play"
         title.text = cleanTitle(item.name)
         setChips(
             item.year?.toString() ?: when (item.kind) { Kind.LIVE -> "Live"; Kind.MOVIE -> "Movie"; Kind.SERIES -> "Series" },

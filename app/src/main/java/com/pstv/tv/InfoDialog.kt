@@ -30,6 +30,7 @@ class InfoDialog(private val act: BaseActivity, private var item: Item, private 
             setBackgroundDrawable(ColorDrawable(0xB3000000.toInt()))
             setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
+        unclipPopParents(dialog.window!!.decorView)
         dialog.setOnDismissListener { onClose?.invoke() }
         bind()
         val v = dialog.findViewById<View>(R.id.info_play)

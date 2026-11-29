@@ -23,6 +23,7 @@ class DetailActivity : BaseActivity() {
     private var season = 0
     private val shown = ArrayList<Xtream.Episode>()
     private val tmdbDone = HashSet<Int>()
+    private var resumeUrl: String? = null          // episode to continue (from Continue Watching); null = start of the series
     private var epAdapter: RecyclerView.Adapter<RecyclerView.ViewHolder>? = null
 
     override fun onCreate(b: Bundle?) {
@@ -79,8 +80,8 @@ class DetailActivity : BaseActivity() {
             res.onFailure { toast("Could not load episodes: ${it.message}") }
             episodes = res.getOrDefault(emptyList())
             val seasons = episodes.map { it.season }.distinct().sorted()
-            val last = Db.lastEpisode(item.url)?.first
-            season = episodes.firstOrNull { it.url == last }?.season ?: seasons.firstOrNull() ?: 0
+            resumeUrl = Db.lastEpisode(item.url)?.first
+            season = episodes.firstOrNull { it.url == resumeUrl }?.season ?: seasons.firstOrNull() ?: 0
             showSeason()
         }
     }
@@ -117,7 +118,8 @@ class DetailActivity : BaseActivity() {
             title.text = "${e.number}. ${e.title.substringAfterLast(" - ").ifBlank { e.title }}"
             desc.text = listOfNotNull(e.plot, e.duration?.let { "Duration $it" }).joinToString("  •  ")
         }
-        shown.firstOrNull()?.let { info(it) }
+        val startAt = shown.indexOfFirst { it.url == resumeUrl }.coerceAtLeast(0)
+        shown.getOrNull(startAt)?.let { info(it) }
         list.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             override fun getItemCount() = shown.size
             override fun onCreateViewHolder(p: ViewGroup, t: Int): RecyclerView.ViewHolder =
@@ -143,7 +145,9 @@ class DetailActivity : BaseActivity() {
             }
         }
         @Suppress("UNCHECKED_CAST") run { epAdapter = list.adapter as RecyclerView.Adapter<RecyclerView.ViewHolder> }
-        if (focusList) list.post { list.getChildAt(0)?.requestFocus() }
+        // Open on the episode being watched: scroll to it so it is the first card, and Down from Play lands on it.
+        (list.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(startAt, 0)
+        if (focusList) list.post { (list.findViewHolderForAdapterPosition(startAt)?.itemView ?: list.getChildAt(0))?.requestFocus() }
         // Episode stills, titles and plots from TMDB (the provider often has none): fetched once per season.
         if (Tmdb.enabled && tmdbDone.add(season)) {
             val sNow = season
@@ -152,7 +156,7 @@ class DetailActivity : BaseActivity() {
                 if (m.isEmpty()) return@launch
                 episodes = episodes.map { e -> if (e.season != sNow) e else m[e.number]?.let { md ->
                     e.copy(title = md.name ?: e.title, image = md.still ?: e.image, plot = md.overview ?: e.plot, duration = e.duration ?: md.runtime?.let { "$it min" }) } ?: e }
-                if (season == sNow) { shown.clear(); shown.addAll(episodes.filter { it.season == sNow }); epAdapter?.notifyDataSetChanged(); shown.firstOrNull()?.let { info(it) } }
+                if (season == sNow) { shown.clear(); shown.addAll(episodes.filter { it.season == sNow }); epAdapter?.notifyDataSetChanged(); shown.getOrNull(shown.indexOfFirst { it.url == resumeUrl }.coerceAtLeast(0))?.let { info(it) } }
             }
         }
     }

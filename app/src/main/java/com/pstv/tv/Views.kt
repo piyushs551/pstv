@@ -7,6 +7,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.util.AttributeSet
+import android.view.ViewGroup
 import android.widget.ImageView
 import android.view.View
 
@@ -68,5 +69,25 @@ class SeekLine @JvmOverloads constructor(c: Context, a: AttributeSet? = null) : 
         val x = w * progress / 1000f
         rect.set(0f, cy - h / 2, x, cy + h / 2); canvas.drawRoundRect(rect, h / 2, h / 2, fill)
         if (isFocused) canvas.drawCircle(x.coerceIn(5f * d, w - 5f * d), cy, 6f * d, fill)
+    }
+}
+
+
+/**
+ * Focus "pop" scales buttons, tabs and icons up a few percent. A parent that clips its children cuts the grown edge
+ * off, so un-clip the parents of every popping view. Stops at containers that hold an ImageView (banner artwork must
+ * stay clipped) and at [keep] (the Home/Search rows list, which clips on purpose).
+ */
+fun unclipPopParents(root: View, keep: Set<Int> = setOf(R.id.rows)) {
+    val pops = ArrayList<View>()
+    fun walk(v: View) { if (v.stateListAnimator != null) pops += v; if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i)) }
+    walk(root)
+    for (p in pops) {
+        var a = p.parent as? ViewGroup
+        while (a != null) {
+            if (a.id in keep || (0 until a.childCount).any { a!!.getChildAt(it) is ImageView }) break
+            a.clipChildren = false; a.clipToPadding = false
+            a = a.parent as? ViewGroup
+        }
     }
 }
