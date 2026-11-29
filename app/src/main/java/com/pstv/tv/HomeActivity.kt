@@ -43,6 +43,9 @@ class HomeActivity : BaseActivity(), CardHost {
     private var rows = ArrayList<RowDesc>()
     private var shownVersion = -1
     private var buildToken = 0
+    private var rowsReady = false           // false while a tab's rows are still being built
+    private var wantRowFocus = false         // Down was pressed while they were being built: focus the first row when ready
+    private var zone = 0                     // where focus last was: 0 banner/tabs, 1 rows (so Right from the side rail returns there)
     private var chromeShown = true
     private var appliedScale = 0
     private var appliedHero = 0
@@ -102,6 +105,13 @@ class HomeActivity : BaseActivity(), CardHost {
         val down = View.OnKeyListener { _, k, e -> if (k == KeyEvent.KEYCODE_DPAD_DOWN && e.action == KeyEvent.ACTION_DOWN) { focusRow(0); true } else false }
         play.setOnKeyListener(down); findViewById<View>(R.id.hero_more).setOnKeyListener(down)
 
+        window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { _, n ->
+            if (n != null) {
+                var x: View? = n; var inRows = false
+                while (x != null) { if (x === rowsRv) { inRows = true; break }; x = x.parent as? View }
+                if (inRows) zone = 1 else if (inTabs(n) || n.id == R.id.hero_play || n.id == R.id.hero_more) zone = 0
+            }
+        }
         Repo.listeners.add(repoListener)
         shownVersion = Db.version
         showTab(1, focus = true)
@@ -207,7 +217,7 @@ class HomeActivity : BaseActivity(), CardHost {
 
     private fun focusPage() {
         when (tab) {
-            1, 4, 5 -> if (Prefs.hero) findViewById<View>(R.id.hero_play).requestFocus() else focusRow(0)
+            1, 4, 5 -> if (zone == 1 && rows.isNotEmpty()) focusRow(curRow) else if (Prefs.hero) findViewById<View>(R.id.hero_play).requestFocus() else focusRow(0)
             2 -> live.focusFirst()
             3 -> epg.focusFirst()
         }
@@ -224,7 +234,7 @@ class HomeActivity : BaseActivity(), CardHost {
         if (i != 3) epg.hidePanel()
         setChrome(true, force = true)
         when (i) {
-            1, 4, 5 -> buildRows(i, focus)
+            1, 4, 5 -> { clearRows(); buildRows(i, focus) }
             2 -> live.show(focus)
             3 -> epg.show(focus)
         }
@@ -258,6 +268,14 @@ class HomeActivity : BaseActivity(), CardHost {
         else -> null
     }
 
+    /** Empties the list at once when a tab is chosen, so the previous tab's rows are never shown or navigated while the new ones load. */
+    private fun clearRows() {
+        rowsReady = false; wantRowFocus = false; buildToken++
+        rows = ArrayList()
+        adapter = RowsAdapter(rows, this).also { rowsRv.adapter = it }
+        hero.loading()
+    }
+
     private fun buildRows(which: Int, focus: Boolean) {
         val token = ++buildToken
         scope.launch {
@@ -277,12 +295,15 @@ class HomeActivity : BaseActivity(), CardHost {
                     }
                 }
                 // Empty non-lazy rows are hidden.
-                r.filter { it.ranked || it.lazy || it.load(0, 1).isNotEmpty() }.toMutableList()
+                // Category rows come from the group list, so they are never empty: skip one query per category.
+                r.filter { it.ranked || it.lazy || it.key.startsWith("g:") || it.load(0, 1).isNotEmpty() }.toMutableList()
             }
             if (token != buildToken) return@launch
             rows = ArrayList(list)
             adapter = RowsAdapter(rows, this@HomeActivity).also { rowsRv.adapter = it }
-            if (rows.isEmpty()) hero.empty() else { if (focus) focusRow(0) else hero.show(null) }
+            rowsReady = true
+            if (rows.isEmpty()) hero.empty() else { if (focus || wantRowFocus) focusRow(0) else hero.show(null) }
+            wantRowFocus = false
         }
     }
 
@@ -307,6 +328,7 @@ class HomeActivity : BaseActivity(), CardHost {
     }
 
     private fun focusRow(index: Int, tries: Int = 0) {
+        if (!rowsReady && tab in listOf(1, 4, 5)) { wantRowFocus = true; return }
         val a = adapter ?: return
         if (index !in rows.indices) return
         setChrome(index == 0)
@@ -454,6 +476,11 @@ class Hero(private val act: HomeActivity) {
     }
 
     private fun setChips(vararg v: String?) { chips.forEachIndexed { i, c -> val t = v.getOrNull(i); c.text = t; c.visibility = if (t.isNullOrBlank()) View.GONE else View.VISIBLE } }
+
+    fun loading() {
+        current = null
+        title.text = ""; setChips(); desc.text = ""
+    }
 
     fun empty() {
         current = null

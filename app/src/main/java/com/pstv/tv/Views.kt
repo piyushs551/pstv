@@ -85,7 +85,7 @@ fun unclipPopParents(root: View, keep: Set<Int> = setOf(R.id.rows)) {
     for (p in pops) {
         var a = p.parent as? ViewGroup
         while (a != null) {
-            if (a.id in keep || (0 until a.childCount).any { a!!.getChildAt(it) is ImageView }) break
+            if (a.id in keep || (0 until a.childCount).any { val c = a!!.getChildAt(it); c is ImageView && c.stateListAnimator == null }) break
             a.clipChildren = false; a.clipToPadding = false
             a = a.parent as? ViewGroup
         }
