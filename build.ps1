@@ -1,4 +1,6 @@
-# Builds the debug APK with the Gradle wrapper.   Usage:  .\build.ps1
+# Builds the APK with the Gradle wrapper.   Usage:  .\build.ps1 [-Release]
+# -Release builds the non-debuggable variant (app\build\outputs\apk\release\app-release.apk).
+param([switch]$Release)
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 
@@ -13,10 +15,11 @@ if (-not $env:JAVA_HOME) { throw "JDK 17 not found. Run scripts\setup.ps1 first.
 # Tell Gradle where the SDK is (forward slashes avoid escaping problems).
 "sdk.dir=$($env:ANDROID_HOME -replace '\\','/')" | Set-Content -Encoding ASCII local.properties
 
-& .\gradlew.bat assembleDebug
+$task = if ($Release) { "assembleRelease" } else { "assembleDebug" }
+& .\gradlew.bat $task
 if ($LASTEXITCODE -ne 0) { throw "Build failed" }
 
-$apk = Get-Item "app\build\outputs\apk\debug\app-debug.apk"
+$apk = Get-Item $(if ($Release) { "app\build\outputs\apk\release\app-release.apk" } else { "app\build\outputs\apk\debug\app-debug.apk" })
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $z = [System.IO.Compression.ZipFile]::OpenRead($apk.FullName); $real = ($z.Entries | Measure-Object CompressedLength -Sum).Sum; $z.Dispose()
 "{0}  (app contents {1:N1} MB; the file on disk is {2:N1} MB because incremental builds leave unused space)" -f $apk.FullName, ($real / 1MB), ($apk.Length / 1MB)

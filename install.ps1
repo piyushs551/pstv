@@ -1,10 +1,11 @@
 # Installs the debug APK on your Fire TV over the network.
-# Usage:  .\install.ps1 -Ip 192.168.1.50 [-Build] [-Launch]
+# Usage:  .\install.ps1 -Ip 192.168.1.50 [-Build] [-Launch] [-Release]
 # On the Fire TV: Settings > My Fire TV > Developer Options > ADB debugging ON. The first time, accept the prompt on screen.
 param(
     [Parameter(Mandatory = $true)][string]$Ip,
     [int]$Port = 5555,
     [switch]$Build,
+    [switch]$Release,  # install the non-debuggable release build (builds it if missing)
     [switch]$Launch    # also start the app after installing (off by default)
 )
 $ErrorActionPreference = "Stop"
@@ -13,7 +14,8 @@ if (-not (Get-Command adb -ErrorAction SilentlyContinue)) {
     $home_ = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { "C:\Android\sdk" }
     $env:Path += ";" + (Join-Path $home_ "platform-tools")
 }
-if ($Build -or -not (Test-Path "app\build\outputs\apk\debug\app-debug.apk")) { & .\build.ps1 }
+$apkPath = if ($Release) { "app\build\outputs\apk\release\app-release.apk" } else { "app\build\outputs\apk\debug\app-debug.apk" }
+if ($Build -or -not (Test-Path $apkPath)) { if ($Release) { & .\build.ps1 -Release } else { & .\build.ps1 } }
 
 $target = "${Ip}:${Port}"
 adb connect $target
@@ -46,7 +48,7 @@ if (($abis -split ',') -notcontains ($want -split ',')[0]) {
     Write-Host "WARNING: the APK ABI filter does not match this device. Edit pstv.abi in gradle.properties and rebuild." -ForegroundColor Yellow
 }
 
-adb -s $target install -r -d "app\build\outputs\apk\debug\app-debug.apk"
+adb -s $target install -r -d -i com.android.packageinstaller $apkPath
 if ($LASTEXITCODE -ne 0) { throw "Install failed" }
 if ($Launch) {
     Start-Sleep -Seconds 3
