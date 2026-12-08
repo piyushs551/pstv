@@ -103,3 +103,5 @@ Prime shots 6-8 (series detail), 9-12 (Live) described in notes; images pending 
 - Home tile stays broken after re-installing the identical APK (so not the APK contents). Trying: versionCode is now minutes-since-epoch, so every build is a higher version (launcher may key its cached tile on the version). Not verified on the Fire TV.
 
 - Home-tile experiment (built only, not run on the TV): `.\build.ps1 -Release` / `.\install.ps1 -Ip <ip> -Release` install a non-debuggable build; install now tags the installer as com.android.packageinstaller. Working sideloaded app differs from ours only by DEBUGGABLE flag and installer.
+
+- Home tile: dumped a working sideloaded app: icon+banner only on <application>, none on the activity. Removed activity-level icon/banner and set an activity label to match (built only).
