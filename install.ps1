@@ -54,4 +54,5 @@ if ($Launch) {
     Write-Host "Installed and launched PSTV." -ForegroundColor Green
 } else {
     Write-Host "Installed PSTV (not launched). Open it from the Fire TV home screen." -ForegroundColor Green
+    Write-Host "If the Home tile shows a broken picture: on the TV open 'Your Apps & Channels' once and go back to Home (this refreshes the launcher's cached tile)." -ForegroundColor Yellow
 }
