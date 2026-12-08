@@ -77,3 +77,18 @@ object Srt {
         }
     }
 }
+
+
+/** Downloaded subtitles are kept per title, so continuing the movie later still has them. */
+object SubStore {
+    private fun file(c: android.content.Context, key: String): java.io.File {
+        val h = java.security.MessageDigest.getInstance("SHA-1").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
+        return java.io.File(java.io.File(c.filesDir, "subs").also { it.mkdirs() }, "$h.srt")
+    }
+    fun save(c: android.content.Context, key: String, raw: String) {
+        file(c, key).writeText(raw)
+        // Keep the folder small: drop the oldest beyond 60 files.
+        java.io.File(c.filesDir, "subs").listFiles()?.sortedByDescending { it.lastModified() }?.drop(60)?.forEach { it.delete() }
+    }
+    fun load(c: android.content.Context, key: String): String? = file(c, key).takeIf { it.exists() }?.readText()
+}

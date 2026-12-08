@@ -187,6 +187,7 @@ class PlayerActivity : BaseActivity() {
         currentUrl = url
         ready = false; matched = false; audioApplied = false
         spin.visibility = View.VISIBLE
+        if (!isLive) SubStore.load(this, key)?.let { e.preloadExternalSub(it, Prefs.subDelayMs); hasExtSub = true }   // subtitles downloaded earlier for this title
         e.prepare(url, pos)
         e.playWhenReady = true
         e.setAspect(Prefs.aspect); e.applySubtitleStyle()
@@ -613,7 +614,9 @@ class PlayerActivity : BaseActivity() {
             val res = withContext(Dispatchers.IO) { runCatching { OpenSubs.download(h.fileId) } }
             res.onFailure { toast(it.message ?: "Download failed"); return@launch }
             hasExtSub = true
-            engine?.addExternalSub(res.getOrThrow(), Prefs.subDelayMs)
+            val raw = res.getOrThrow()
+            Repo.write { SubStore.save(applicationContext, key, raw) }
+            engine?.addExternalSub(raw, Prefs.subDelayMs)
             toast("Subtitles applied")
         }
     }

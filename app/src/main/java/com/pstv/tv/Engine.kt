@@ -64,6 +64,8 @@ interface Engine {
     fun setAspect(mode: Int)
     /** Attach a downloaded SRT. [delayMs] is applied by re-timing (Exo) or the player's own delay (mpv). */
     fun addExternalSub(raw: String, delayMs: Int)
+    /** Attach a saved SRT before [prepare] (no restart). */
+    fun preloadExternalSub(raw: String, delayMs: Int)
     /** True if the delay also applies to embedded tracks. */
     val delayAppliesToEmbedded: Boolean
     fun setSubDelay(ms: Int)
@@ -94,7 +96,7 @@ class ExoEngine(private val act: Activity, private val pv: PlayerView, private v
             .setTargetBufferBytes(Prefs.bufferMb * 1024 * 1024)   // bounds RAM even for 4K HEVC
             .setPrioritizeTimeOverSizeThresholds(false)
             .build()
-        p = ExoPlayer.Builder(act, factory).setMediaSourceFactory(DefaultMediaSourceFactory(http)).setLoadControl(load).build()
+        p = ExoPlayer.Builder(act, factory).setMediaSourceFactory(DefaultMediaSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(act, http))).setLoadControl(load).build()
         p.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(s: Int) {
                 listener?.onBuffering(s == Player.STATE_BUFFERING)
@@ -119,7 +121,7 @@ class ExoEngine(private val act: Activity, private val pv: PlayerView, private v
         extFile?.let {
             b.setSubtitleConfigurations(listOf(
                 MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(it)).setMimeType(MimeTypes.APPLICATION_SUBRIP)
-                    .setLanguage(Prefs.subLang).setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()
+                    .setLanguage(Prefs.subLang).setLabel("Downloaded").setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()
             ))
         }
         return b.build()
@@ -201,14 +203,26 @@ class ExoEngine(private val act: Activity, private val pv: PlayerView, private v
 
     override val delayAppliesToEmbedded = false
 
-    override fun addExternalSub(raw: String, delayMs: Int) { extRaw = raw; applyExt(delayMs) }
+    override fun addExternalSub(raw: String, delayMs: Int) {
+        extRaw = raw
+        // Make sure subtitles are on and the new track is not overridden by an earlier choice (e.g. "Off").
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).clearOverridesOfType(C.TRACK_TYPE_TEXT).setPreferredTextLanguage(Prefs.subLang).build()
+        applyExt(delayMs)
+    }
+    override fun preloadExternalSub(raw: String, delayMs: Int) { extRaw = raw; writeExt(delayMs) }
     override fun setSubDelay(ms: Int) { if (extRaw != null) applyExt(ms) }
 
-    private fun applyExt(delayMs: Int) {
+    private fun writeExt(delayMs: Int) {
         val raw = extRaw ?: return
         val f = File(act.cacheDir, "ext_${System.nanoTime()}.srt")
         f.writeText(Srt.shift(raw, delayMs))
         extFile?.delete(); extFile = f
+    }
+
+    private fun applyExt(delayMs: Int) {
+        if (extRaw == null) return
+        writeExt(delayMs)
         val pos = p.currentPosition; val play = p.playWhenReady
         p.setMediaItem(item(), pos); p.prepare(); p.playWhenReady = play
     }
