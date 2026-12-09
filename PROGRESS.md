@@ -113,3 +113,5 @@ Prime shots 6-8 (series detail), 9-12 (Live) described in notes; images pending 
 - Tile broke again after an adb install even with the new manifest; it recovers after a TV restart. Added install.ps1 -Reboot (restarts the TV after install). Cause still unknown.
 
 - Tile experiment: `.\install.ps1 -Ip <ip> -Suffix .t2` builds/installs as com.pstv.tv.t2 (fresh package = fresh launcher tile). Reboot did not fix the tile. Built only.
+
+- Subtitles: a downloaded subtitle no longer carries over to the next/previous episode (engine cleared on every new stream, then the episode own saved subtitle is loaded). Built only.

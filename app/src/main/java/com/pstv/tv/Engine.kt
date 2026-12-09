@@ -66,6 +66,8 @@ interface Engine {
     fun addExternalSub(raw: String, delayMs: Int)
     /** Attach a saved SRT before [prepare] (no restart). */
     fun preloadExternalSub(raw: String, delayMs: Int)
+    /** Forget any downloaded subtitle (it belonged to the previous episode/stream). */
+    fun clearExternalSub()
     /** True if the delay also applies to embedded tracks. */
     val delayAppliesToEmbedded: Boolean
     fun setSubDelay(ms: Int)
@@ -225,6 +227,7 @@ class ExoEngine(private val act: Activity, private val pv: PlayerView, private v
         setSubDelay(delayMs)
         applyExt()
     }
+    override fun clearExternalSub() { extRaw = null; extFile?.delete(); extFile = null }
     override fun preloadExternalSub(raw: String, delayMs: Int) { extRaw = raw; writeExt(); setSubDelay(delayMs) }
     override fun setSubDelay(ms: Int) { for (d in textDelay) d.delayUs = ms * 1000L }
 

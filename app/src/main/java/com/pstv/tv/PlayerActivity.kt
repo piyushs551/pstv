@@ -187,7 +187,8 @@ class PlayerActivity : BaseActivity() {
         currentUrl = url
         ready = false; matched = false; audioApplied = false
         spin.visibility = View.VISIBLE
-        if (!isLive) SubStore.load(this, key)?.let { e.preloadExternalSub(it, Prefs.subDelayMs); hasExtSub = true }   // subtitles downloaded earlier for this title
+        e.clearExternalSub(); hasExtSub = false        // a subtitle downloaded for the previous episode must not follow us to the next
+        if (!isLive) SubStore.load(this, key)?.let { e.preloadExternalSub(it, Prefs.subDelayMs); hasExtSub = true }   // subtitles downloaded earlier for this episode
         e.prepare(url, pos)
         e.playWhenReady = true
         e.setAspect(Prefs.aspect); e.applySubtitleStyle()
