@@ -83,12 +83,25 @@ class ExoEngine(private val act: Activity, private val pv: PlayerView, private v
     private var url = ""
     private var extRaw: String? = null
     private var extFile: File? = null
+    private val textDelay = ArrayList<DelayedText>()
+
+    /** Shows each subtitle [delayUs] later (negative = earlier) by letting the text renderer see a shifted playback position. */
+    private class DelayedText(r: androidx.media3.exoplayer.Renderer) : androidx.media3.exoplayer.ForwardingRenderer(r) {
+        @Volatile var delayUs = 0L
+        override fun render(positionUs: Long, elapsedRealtimeUs: Long) = super.render(positionUs - delayUs, elapsedRealtimeUs)
+    }
 
     init {
         // Hardware decoders first; FFmpeg (NextLib) only for what the hardware cannot decode, e.g. MPEG-L2 (MP2) live audio.
-        val factory = io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory(act)
-            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
-            .setEnableDecoderFallback(true)
+        val factory = object : io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory(act) {
+            // Wrap the subtitle renderer so one delay value shifts every subtitle track (embedded or downloaded).
+            override fun buildTextRenderers(context: android.content.Context, output: androidx.media3.exoplayer.text.TextOutput, looper: android.os.Looper, mode: Int, out: java.util.ArrayList<androidx.media3.exoplayer.Renderer>) {
+                val tmp = java.util.ArrayList<androidx.media3.exoplayer.Renderer>()
+                super.buildTextRenderers(context, output, looper, mode, tmp)
+                for (r in tmp) out.add(if (r.trackType == C.TRACK_TYPE_TEXT) DelayedText(r).also { textDelay += it } else r)
+            }
+        }
+        factory.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON).setEnableDecoderFallback(true)
         val http = OkHttpDataSource.Factory(Http.client).setUserAgent(Http.UA)
         val lowLatency = live && Prefs.lowLatency
         val load = DefaultLoadControl.Builder()
@@ -106,6 +119,7 @@ class ExoEngine(private val act: Activity, private val pv: PlayerView, private v
             override fun onPlayWhenReadyChanged(ready: Boolean, reason: Int) { listener?.onPlayState(ready) }
             override fun onPlayerError(e: PlaybackException) { listener?.onError(e.errorCodeName) }
         })
+        setSubDelay(Prefs.subDelayMs)
         pv.visibility = View.VISIBLE
         pv.player = p
         applySubtitleStyle()
@@ -201,28 +215,29 @@ class ExoEngine(private val act: Activity, private val pv: PlayerView, private v
         pv.layoutParams = lp
     }
 
-    override val delayAppliesToEmbedded = false
+    override val delayAppliesToEmbedded = true
 
     override fun addExternalSub(raw: String, delayMs: Int) {
         extRaw = raw
         // Make sure subtitles are on and the new track is not overridden by an earlier choice (e.g. "Off").
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).clearOverridesOfType(C.TRACK_TYPE_TEXT).setPreferredTextLanguage(Prefs.subLang).build()
-        applyExt(delayMs)
+        setSubDelay(delayMs)
+        applyExt()
     }
-    override fun preloadExternalSub(raw: String, delayMs: Int) { extRaw = raw; writeExt(delayMs) }
-    override fun setSubDelay(ms: Int) { if (extRaw != null) applyExt(ms) }
+    override fun preloadExternalSub(raw: String, delayMs: Int) { extRaw = raw; writeExt(); setSubDelay(delayMs) }
+    override fun setSubDelay(ms: Int) { for (d in textDelay) d.delayUs = ms * 1000L }
 
-    private fun writeExt(delayMs: Int) {
+    private fun writeExt() {
         val raw = extRaw ?: return
         val f = File(act.cacheDir, "ext_${System.nanoTime()}.srt")
-        f.writeText(Srt.shift(raw, delayMs))
+        f.writeText(raw)
         extFile?.delete(); extFile = f
     }
 
-    private fun applyExt(delayMs: Int) {
+    private fun applyExt() {
         if (extRaw == null) return
-        writeExt(delayMs)
+        writeExt()
         val pos = p.currentPosition; val play = p.playWhenReady
         p.setMediaItem(item(), pos); p.prepare(); p.playWhenReady = play
     }

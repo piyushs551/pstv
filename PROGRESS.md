@@ -105,3 +105,5 @@ Prime shots 6-8 (series detail), 9-12 (Live) described in notes; images pending 
 - Home-tile experiment (built only, not run on the TV): `.\build.ps1 -Release` / `.\install.ps1 -Ip <ip> -Release` install a non-debuggable build; install now tags the installer as com.android.packageinstaller. Working sideloaded app differs from ours only by DEBUGGABLE flag and installer.
 
 - Home tile: dumped a working sideloaded app: icon+banner only on <application>, none on the activity. Removed activity-level icon/banner and set an activity label to match (built only).
+
+- Subtitles: delay now has Show later/earlier (±0.25 s, ±1 s) and Reset, applies to every subtitle track (text renderer wrapper, no reload); online subtitle results use the side panel instead of a system dialog. Favorites page rebuilt like Search (filter chips + Movies / TV shows / Channels rows). Built and previewed only, not run on the TV.

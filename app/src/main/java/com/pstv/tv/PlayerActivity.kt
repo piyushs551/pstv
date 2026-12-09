@@ -577,11 +577,18 @@ class PlayerActivity : BaseActivity() {
             Entry("Colour:  ${SettingsActivity.colorName(Prefs.subColor)}", keepOpen = true) {
                 val cols = SettingsActivity.colors.map { it.second }; Prefs.subColor = next(cols, Prefs.subColor); e?.applySubtitleStyle()
             },
-            Entry("Delay:  ${SettingsActivity.delayLabel(Prefs.subDelayMs)}" + if (e?.delayAppliesToEmbedded == true) "" else "  (downloaded subs)", keepOpen = true) {
-                Prefs.subDelayMs = next(SettingsActivity.delays, Prefs.subDelayMs, 4)   // 1 s steps
-                e?.setSubDelay(Prefs.subDelayMs)
-            },
+            Entry("Show later   +0.25 s", keepOpen = true) { nudgeDelay(250) },
+            Entry("Show earlier   −0.25 s", keepOpen = true) { nudgeDelay(-250) },
+            Entry("Show later   +1 s", keepOpen = true) { nudgeDelay(1000) },
+            Entry("Show earlier   −1 s", keepOpen = true) { nudgeDelay(-1000) },
+            Entry("Reset delay   (now ${SettingsActivity.delayLabel(Prefs.subDelayMs)})", keepOpen = true, dim = Prefs.subDelayMs == 0) { nudgeDelay(0, reset = true) },
         )
+    }
+
+    /** Subtitle delay applies to whichever subtitle track is showing, now and after switching tracks. */
+    private fun nudgeDelay(ms: Int, reset: Boolean = false) {
+        Prefs.subDelayMs = if (reset) 0 else (Prefs.subDelayMs + ms).coerceIn(-10_000, 10_000)
+        engine?.setSubDelay(Prefs.subDelayMs)
     }
 
     private fun openAspect() = showSide("Aspect ratio") { aspectNames.mapIndexed { i, n -> Entry(n, Prefs.aspect == i, keepOpen = true) { Prefs.aspect = i; engine?.setAspect(i) } } }
@@ -593,18 +600,19 @@ class PlayerActivity : BaseActivity() {
 
     // ---- OpenSubtitles --------------------------------------------------------------------------
 
-    private fun dlg() = AlertDialog.Builder(this, R.style.Theme_Pstv_Dialog)
 
     private fun searchSubs() {
-        side.visibility = View.GONE
-        toast("Searching OpenSubtitles…")
+        val head = "Subtitles for ${cleanTitle(baseName)}"
+        showSide(head) { listOf(Entry("Searching OpenSubtitles…", dim = true, keepOpen = true) {}) }
         scope.launch {
             val res = withContext(Dispatchers.IO) { runCatching { OpenSubs.search(baseName, year, season.takeIf { it > 0 }, episode.takeIf { it > 0 }) } }
-            res.onFailure { toast(it.message ?: "Search failed"); return@launch }
-            val hits = res.getOrThrow()
-            if (hits.isEmpty()) { toast("No subtitles found"); return@launch }
-            dlg().setTitle("Subtitles for ${cleanTitle(baseName)}")
-                .setItems(hits.map { "${it.release}   [${it.lang}]  ↓${it.downloads}" }.toTypedArray()) { _, i -> download(hits[i]) }.show()
+            val hits = res.getOrNull().orEmpty()
+            if (hits.isEmpty()) {
+                val why = res.exceptionOrNull()?.message ?: "No subtitles found for this title."
+                showSide(head) { listOf(Entry(why, dim = true) {}, Entry("Back") { openSubs() }) }
+                return@launch
+            }
+            showSide(head) { hits.map { h -> Entry("${h.release}\n${h.lang}  ·  ${h.downloads} downloads") { download(h) } } + Entry("Back") { openSubs() } }
         }
     }
 

@@ -64,6 +64,8 @@ class ShotsTest {
         val search = Robolectric.buildActivity(SearchActivity::class.java).setup().get()
         search.findViewById<EditText>(R.id.query).setText("sample movie")
         shot(search, "2_search")
+        Db.toggleFav("http://x/movie/Drama5.mp4"); Db.toggleFav("xs:3"); Db.toggleFav("http://x/live/Sports4")
+        shot(Robolectric.buildActivity(FavoritesActivity::class.java).setup().get(), "10_favorites")
         shot(Robolectric.buildActivity(SettingsActivity::class.java).setup().get(), "3_settings")
         val d = Robolectric.buildActivity(DetailActivity::class.java, Intent(androidx.test.core.app.ApplicationProvider.getApplicationContext<App>(), DetailActivity::class.java).putExtra("url", "http://x/movie/Action3.mp4")).setup().get()
         shot(d, "4_detail")

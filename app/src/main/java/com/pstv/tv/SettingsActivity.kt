@@ -247,7 +247,7 @@ class SettingsActivity : BaseActivity() {
 
     companion object {
         val colors = listOf("White" to 0xFFFFFFFF.toInt(), "Yellow" to 0xFFFFE94D.toInt(), "Cyan" to 0xFF5CE1FF.toInt(), "Green" to 0xFF7DFF8A.toInt())
-        val delays = (-4000..4000 step 250).toList()
+        val delays = (-10000..10000 step 250).toList()
         fun colorName(c: Int) = colors.firstOrNull { it.second == c }?.first ?: "Custom"
         fun delayLabel(ms: Int) = if (ms == 0) "0 ms (in sync)" else "${if (ms > 0) "+" else ""}$ms ms"
     }
