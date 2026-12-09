@@ -19,7 +19,7 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.pstv.tv"
+        applicationId = "com.pstv.tv" + ((project.findProperty("pstv.appIdSuffix") as String?) ?: "")
         minSdk = 25          // Fire OS 6 = Android 7.1
         targetSdk = 34       // installs fine on Fire OS 6
         // Always higher than the previous build (minutes since 1970), so the Fire TV launcher treats every install as a new version and re-reads the tile.

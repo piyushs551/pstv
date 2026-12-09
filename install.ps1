@@ -1,11 +1,12 @@
 # Installs the debug APK on your Fire TV over the network.
-# Usage:  .\install.ps1 -Ip 192.168.1.50 [-Build] [-Launch] [-Release] [-Reboot]
+# Usage:  .\install.ps1 -Ip 192.168.1.50 [-Build] [-Launch] [-Release] [-Reboot] [-Suffix .t2]
 # On the Fire TV: Settings > My Fire TV > Developer Options > ADB debugging ON. The first time, accept the prompt on screen.
 param(
     [Parameter(Mandatory = $true)][string]$Ip,
     [int]$Port = 5555,
     [switch]$Build,
     [switch]$Release,  # install the non-debuggable release build (builds it if missing)
+    [string]$Suffix = "",   # install under package com.pstv.tv<Suffix> (tests the launcher tile cache)
     [switch]$Reboot,   # restart the TV after installing (a restart is what makes the Home tile reload)
     [switch]$Launch    # also start the app after installing (off by default)
 )
@@ -16,7 +17,7 @@ if (-not (Get-Command adb -ErrorAction SilentlyContinue)) {
     $env:Path += ";" + (Join-Path $home_ "platform-tools")
 }
 $apkPath = if ($Release) { "app\build\outputs\apk\release\app-release.apk" } else { "app\build\outputs\apk\debug\app-debug.apk" }
-if ($Build -or -not (Test-Path $apkPath)) { if ($Release) { & .\build.ps1 -Release } else { & .\build.ps1 } }
+if ($Build -or $Suffix -or -not (Test-Path $apkPath)) { if ($Release) { & .\build.ps1 -Release -Suffix $Suffix } else { & .\build.ps1 -Suffix $Suffix } }
 
 $target = "${Ip}:${Port}"
 adb connect $target

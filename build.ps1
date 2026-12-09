@@ -1,6 +1,6 @@
 # Builds the APK with the Gradle wrapper.   Usage:  .\build.ps1 [-Release]
 # -Release builds the non-debuggable variant (app\build\outputs\apk\release\app-release.apk).
-param([switch]$Release)
+param([switch]$Release, [string]$Suffix = "")   # -Suffix .t2 builds under another package id (a fresh Home tile)
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 
@@ -16,7 +16,7 @@ if (-not $env:JAVA_HOME) { throw "JDK 17 not found. Run scripts\setup.ps1 first.
 "sdk.dir=$($env:ANDROID_HOME -replace '\\','/')" | Set-Content -Encoding ASCII local.properties
 
 $task = if ($Release) { "assembleRelease" } else { "assembleDebug" }
-& .\gradlew.bat $task
+if ($Suffix) { & .\gradlew.bat $task "-Ppstv.appIdSuffix=$Suffix" } else { & .\gradlew.bat $task }
 if ($LASTEXITCODE -ne 0) { throw "Build failed" }
 
 $apk = Get-Item $(if ($Release) { "app\build\outputs\apk\release\app-release.apk" } else { "app\build\outputs\apk\debug\app-debug.apk" })
