@@ -109,3 +109,5 @@ Prime shots 6-8 (series detail), 9-12 (Live) described in notes; images pending 
 - Subtitles: delay now has Show later/earlier (±0.25 s, ±1 s) and Reset, applies to every subtitle track (text renderer wrapper, no reload); online subtitle results use the side panel instead of a system dialog. Favorites page rebuilt like Search (filter chips + Movies / TV shows / Channels rows). Built and previewed only, not run on the TV.
 
 - Home tile: user reports the tile showed after the manifest change (icon/banner on <application> only, activity label set). Still to confirm it survives later installs.
+
+- Tile broke again after an adb install even with the new manifest; it recovers after a TV restart. Added install.ps1 -Reboot (restarts the TV after install). Cause still unknown.

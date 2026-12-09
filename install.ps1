@@ -1,11 +1,12 @@
 # Installs the debug APK on your Fire TV over the network.
-# Usage:  .\install.ps1 -Ip 192.168.1.50 [-Build] [-Launch] [-Release]
+# Usage:  .\install.ps1 -Ip 192.168.1.50 [-Build] [-Launch] [-Release] [-Reboot]
 # On the Fire TV: Settings > My Fire TV > Developer Options > ADB debugging ON. The first time, accept the prompt on screen.
 param(
     [Parameter(Mandatory = $true)][string]$Ip,
     [int]$Port = 5555,
     [switch]$Build,
     [switch]$Release,  # install the non-debuggable release build (builds it if missing)
+    [switch]$Reboot,   # restart the TV after installing (a restart is what makes the Home tile reload)
     [switch]$Launch    # also start the app after installing (off by default)
 )
 $ErrorActionPreference = "Stop"
@@ -50,7 +51,10 @@ if (($abis -split ',') -notcontains ($want -split ',')[0]) {
 
 adb -s $target install -r -d -i com.android.packageinstaller $apkPath
 if ($LASTEXITCODE -ne 0) { throw "Install failed" }
-if ($Launch) {
+if ($Reboot) {
+    adb -s $target reboot
+    Write-Host "Installed PSTV and restarting the TV. Wait about a minute; the Home tile should load after it is back." -ForegroundColor Green
+} elseif ($Launch) {
     Start-Sleep -Seconds 3
     adb -s $target shell monkey -p com.pstv.tv -c android.intent.category.LEANBACK_LAUNCHER 1 | Out-Null
     Write-Host "Installed and launched PSTV." -ForegroundColor Green
